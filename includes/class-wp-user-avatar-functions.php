@@ -616,9 +616,11 @@ class WP_User_Avatar_Functions {
 			// User has Gravatar and Gravatar is not disabled
 			} elseif ( 1 != (bool) $wpua_disable_gravatar && $wpua_functions->wpua_has_gravatar( $id_or_email ) ) {
 				if ( 'wp_user_avatar' == $avatar_default ) {
+					$avatar_tag = new WP_HTML_Tag_Processor( $avatar );
+					$has_avatar = $avatar_tag->next_tag( 'img' );
+
 					// Get avatar src
-					preg_match_all( '/<img.+src=[\'"]([^\'"]+)[\'"].*>/i', $avatar, $matches, PREG_SET_ORDER );
-					$wpua_avatar_image_src = ! empty( $matches ) ? $matches[0][1] : '';
+					$wpua_avatar_image_src = $has_avatar ? $avatar_tag->get_attribute( 'src' ) : '';
 
 					// Replace 'wp_user_avatar' with default avatar image
 					$default_image_details       = $this->wpua_default_image( $size );
@@ -629,8 +631,7 @@ class WP_User_Avatar_Functions {
 					);
 
 					// Get avatar srcset
-					preg_match_all( '/<img.+srcset=[\'"]([^\'"]+)[\'"].*>/i', $avatar, $matches, PREG_SET_ORDER );
-					$wpua_avatar_image_srcset = ! empty( $matches ) ? $matches[0][1] : '';
+					$wpua_avatar_image_srcset = $has_avatar ? $avatar_tag->get_attribute( 'srcset' ) : '';
 
 					// Replace 'wp_user_avatar' with default avatar image
 					$default_image_details          = $this->wpua_default_image( $size_2x );
@@ -978,9 +979,10 @@ class WP_User_Avatar_Functions {
 
 		// Takes the img tag, extracts the src
 		if ( ! empty( $wpua_image ) ) {
-			preg_match_all( '/<img.+src=[\'"]([^\'"]+)[\'"].*>/i', $wpua_image, $matches, PREG_SET_ORDER );
+			$avatar_tag = new WP_HTML_Tag_Processor( $wpua_image );
+			$has_avatar = $avatar_tag->next_tag( 'img' );
 
-			$wpua_image_src = ! empty ( $matches ) ? $matches[0][1] : '';
+			$wpua_image_src = $has_avatar ? $avatar_tag->get_attribute( 'src' ) : '';
 		}
 
 		return $wpua_image_src;
@@ -1022,27 +1024,21 @@ class WP_User_Avatar_Functions {
 	 * @return string $content
 	 */
 	public function wpua_set_avatar_srcset( $content ) {
-		preg_match_all( '/<img.+class=[\'"]([^\'"]+)[\'"].*>/i', $content, $images, PREG_SET_ORDER );
+		$tags = new WP_HTML_Tag_Processor( $content );
 
-		foreach ( $images as $image ) {
-			$classes = explode( ' ', $image[1] );
-
-			// Not an avatar
-			if ( ! in_array( 'avatar', $classes ) ) {
-				continue;
-			}
-
-			preg_match( '/data-srcset=[\'"]([^\'"]+)[\'"]/', $image[0], $srcset );
+		while ( $tags->next_tag( array(
+			'tag_name'   => 'img',
+			'class_name' => 'avatar',
+		) ) ) {
+			$srcset = $tags->get_attribute( 'data-srcset' );
 
 			if ( empty( $srcset ) ) {
 				continue;
 			}
 
-			$quote = substr( $srcset[0], 12, 1 );
+			$srcset = str_replace( '%2C', ',', $srcset );
 
-			$srcset[1] = str_replace( '%2C', ',', $srcset[1] );
-
-			$patterns  = explode( ',', $srcset[1] );
+			$patterns  = explode( ',', $srcset );
 
 			// Not the expected format, bail
 			if ( 1 !== count( $patterns ) ) {
@@ -1061,15 +1057,11 @@ class WP_User_Avatar_Functions {
 
 			// We have a valid srcset
 			if ( ! empty( $uri ) ) {
-				$content = str_replace(
-					$srcset[0], // The data-srcset attribute
-					sprintf( 'srcset=%1$s%2$s 2x%1$s', $quote, esc_url( $uri ) ),
-					$content
-				);
+				$tags->set_attribute( 'srcset', sprintf( '%s 2x', esc_url( $uri ) ) );
 			}
 		}
 
-		return $content;
+		return $tags->get_updated_html();
 	}
 }
 

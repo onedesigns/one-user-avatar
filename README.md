@@ -378,6 +378,9 @@ This would output:
 
 ## Changelog
 
+### 2.5.7
+* Fix avatar shortcode XSS vulnerability
+
 ### 2.5.6
 * Fix avatar post-processing fatal error
 
